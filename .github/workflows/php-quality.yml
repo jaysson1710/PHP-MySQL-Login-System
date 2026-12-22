@@ -17,6 +17,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +44,24 @@ jobs:
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Run unit tests (PHPUnit)
+        run: vendor/bin/phpunit --log-junit phpunit-results.xml
+
+      - name: Publish unit test summary
+        if: always() && hashFiles('phpunit-results.xml') != ''
+        uses: mikepenz/action-junit-report@v4
+        with:
+          report_paths: phpunit-results.xml
+          check_name: Unit tests (PHPUnit)
+          fail_on_failure: false
+
+      - name: Upload unit test results
+        if: always() && hashFiles('phpunit-results.xml') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpunit-results
+          path: phpunit-results.xml
 
       - name: Run Psalm (SARIF)
         run: vendor/bin/psalm --no-cache --report=psalm-results.sarif --output-format=compact || true
@@ -106,7 +125,8 @@ jobs:
           rsync -a ./ build/app/ \
             --exclude '.git/' --exclude '.github/' --exclude 'build/' --exclude 'vendor/' \
             --exclude '.gitignore' --exclude 'psalm.xml' --exclude 'phpcs.xml' \
-            --exclude '*.sarif' --exclude 'phpcs-results.json' --exclude 'composer.lock'
+            --exclude '*.sarif' --exclude 'phpcs-results.json' --exclude 'composer.lock' \
+            --exclude 'tests/' --exclude 'phpunit.xml' --exclude 'phpunit-results.xml' --exclude '.phpunit.cache/'
           composer install --working-dir=build/app --no-dev --optimize-autoloader --prefer-dist --no-progress --no-interaction
           tar -czf "php-mysql-login-system-${GITHUB_SHA::7}.tar.gz" -C build/app .
 
@@ -122,13 +142,44 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     # Environment con "Required reviewers": el job queda en espera hasta que un revisor apruebe
     environment: production-approval
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Approval granted
         run: |
           echo "VoBo de despliegue otorgado por: ${GITHUB_ACTOR}"
           echo "Commit: ${GITHUB_SHA}"
+
+      - name: Define version
+        id: version
+        run: echo "tag=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: php-mysql-login-system-package
+
+      - name: Create tag
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="${GITHUB_SHA}"
+
+      - name: Create release
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          gh release create "${TAG}" php-mysql-login-system-*.tar.gz \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "Release ${TAG}" \
+            --generate-notes
 
   deploy:
     name: Deploy (simulation)

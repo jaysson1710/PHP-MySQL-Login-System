@@ -2,3 +2,5 @@
 /composer.lock
 *.sarif
 phpcs-results.json
+/.phpunit.cache/
+phpunit-results.xml

@@ -2,8 +2,12 @@
 # Initialize session
 session_start();
 
+require_once __DIR__ . "/src/AuthValidator.php";
+
+use LoginSystem\AuthValidator;
+
 # Check if user is already logged in, If yes then redirect him to index page
-if (isset($_SESSION["loggedin"]) && $_SESSION["loggedin"] == TRUE) {
+if (AuthValidator::isLoggedIn($_SESSION)) {
   echo "<script>" . "window.location.href='./'" . "</script>";
   exit;
 }
@@ -17,17 +21,12 @@ $user_login = $user_password = "";
 
 # Processing form data when form is submitted
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-  if (empty(trim($_POST["user_login"]))) {
-    $user_login_err = "Please enter your username or an email id.";
-  } else {
-    $user_login = trim($_POST["user_login"]);
-  }
-
-  if (empty(trim($_POST["user_password"]))) {
-    $user_password_err = "Please enter your password.";
-  } else {
-    $user_password = trim($_POST["user_password"]);
-  }
+  [
+    "user_login" => $user_login,
+    "user_password" => $user_password,
+    "user_login_err" => $user_login_err,
+    "user_password_err" => $user_password_err,
+  ] = AuthValidator::validateLoginInput($_POST["user_login"] ?? null, $_POST["user_password"] ?? null);
 
   # Validate credentials 
   if (empty($user_login_err) && empty($user_password_err)) {
@@ -53,7 +52,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
           if (mysqli_stmt_fetch($stmt)) {
             # Check if password is correct
-            if (password_verify($user_password, $hashed_password)) {
+            if (AuthValidator::verifyPassword($user_password, $hashed_password)) {
 
               # Store data in session variables
               $_SESSION["id"] = $id;

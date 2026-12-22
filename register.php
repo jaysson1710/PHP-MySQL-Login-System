@@ -1,6 +1,9 @@
 <?php
 # Include connection
 require_once "./config.php";
+require_once __DIR__ . "/src/AuthValidator.php";
+
+use LoginSystem\AuthValidator;
 
 # Define variables and initialize with empty values
 $username_err = $email_err = $password_err = "";
@@ -9,13 +12,8 @@ $username = $email = $password = "";
 # Processing form data when form is submitted
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
   # Validate username
-  if (empty(trim($_POST["username"]))) {
-    $username_err = "Please enter a username.";
-  } else {
-    $username = trim($_POST["username"]);
-    if (!ctype_alnum(str_replace(array("@", "-", "_"), "", $username))) {
-      $username_err = "Username can only contain letters, numbers and symbols like '@', '_', or '-'.";
-    } else {
+  ["value" => $username, "error" => $username_err] = AuthValidator::validateUsername($_POST["username"] ?? null);
+  if (empty($username_err)) {
       # Prepare a select statement
       $sql = "SELECT id FROM users WHERE username = ?";
 
@@ -42,17 +40,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         # Close statement 
         mysqli_stmt_close($stmt);
       }
-    }
   }
 
   # Validate email 
-  if (empty(trim($_POST["email"]))) {
-    $email_err = "Please enter an email address";
-  } else {
-    $email = filter_var($_POST["email"], FILTER_SANITIZE_EMAIL);
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-      $email_err = "Please enter a valid email address.";
-    } else {
+  ["value" => $email, "error" => $email_err] = AuthValidator::validateEmail($_POST["email"] ?? null);
+  if (empty($email_err)) {
       # Prepare a select statement
       $sql = "SELECT id FROM users WHERE email = ?";
 
@@ -79,18 +71,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         # Close statement
         mysqli_stmt_close($stmt);
       }
-    }
   }
 
   # Validate password
-  if (empty(trim($_POST["password"]))) {
-    $password_err = "Please enter a password.";
-  } else {
-    $password = trim($_POST["password"]);
-    if (strlen($password) < 8) {
-      $password_err = "Password must contain at least 8 or more characters.";
-    }
-  }
+  ["value" => $password, "error" => $password_err] = AuthValidator::validatePassword($_POST["password"] ?? null);
 
   # Check input errors before inserting data into database
   if (empty($username_err) && empty($email_err) && empty($password_err)) {
@@ -104,7 +88,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
       # Set parameters
       $param_username = $username;
       $param_email = $email;
-      $param_password = password_hash($password, PASSWORD_DEFAULT);
+      $param_password = AuthValidator::hashPassword($password);
 
       # Execute the prepared statement
       if (mysqli_stmt_execute($stmt)) {

@@ -4,17 +4,29 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "php": ">=8.0",
+        "php": ">=8.1",
         "ext-mysqli": "*"
     },
     "require-dev": {
-        "vimeo/psalm": "^5.26",
-        "squizlabs/php_codesniffer": "^3.10"
+        "phpunit/phpunit": "^10.5",
+        "squizlabs/php_codesniffer": "^3.10",
+        "vimeo/psalm": "^5.26"
+    },
+    "autoload": {
+        "psr-4": {
+            "LoginSystem\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "LoginSystem\\Tests\\": "tests/"
+        }
     },
     "config": {
         "sort-packages": true
     },
     "scripts": {
+        "test": "phpunit",
         "psalm": "psalm --no-cache",
         "phpcs": "phpcs --standard=phpcs.xml"
     }

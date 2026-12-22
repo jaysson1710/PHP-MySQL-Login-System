@@ -2,8 +2,12 @@
 # Initialize the session
 session_start();
 
+require_once __DIR__ . "/src/AuthValidator.php";
+
+use LoginSystem\AuthValidator;
+
 # If user is not logged in then redirect him to login page
-if (!isset($_SESSION["loggedin"]) || $_SESSION["loggedin"] !== TRUE) {
+if (!AuthValidator::isLoggedIn($_SESSION)) {
   echo "<script>" . "window.location.href='./login.php';" . "</script>";
   exit;
 }
