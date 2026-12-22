@@ -1,0 +1,118 @@
+name: PHP Quality (Psalm + PHPCS)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli
+          tools: composer:v2
+
+      - name: Validate composer.json
+        run: composer validate --no-check-lock
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json', '**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Run Psalm (SARIF)
+        run: vendor/bin/psalm --no-cache --report=psalm-results.sarif --output-format=compact || true
+
+      - name: Upload Psalm SARIF
+        if: always() && hashFiles('psalm-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: psalm-results.sarif
+          category: psalm
+
+      - name: Run PHPCS (JSON)
+        run: vendor/bin/phpcs --standard=phpcs.xml --report=json --report-file=phpcs-results.json || true
+
+      - name: Convert PHPCS JSON to SARIF
+        if: always() && hashFiles('phpcs-results.json') != ''
+        run: |
+          jq --arg root "$GITHUB_WORKSPACE/" '
+            def level: if . == "ERROR" then "error" else "warning" end;
+            {
+              "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+              version: "2.1.0",
+              runs: [{
+                tool: { driver: { name: "PHP_CodeSniffer", informationUri: "https://github.com/PHPCSStandards/PHP_CodeSniffer" } },
+                results: [
+                  (.files // {} | to_entries[] | .key as $f | .value.messages[] | {
+                    ruleId: .source,
+                    level: (.type | level),
+                    message: { text: .message },
+                    locations: [{
+                      physicalLocation: {
+                        artifactLocation: { uri: ($f | ltrimstr($root)) },
+                        region: { startLine: .line, startColumn: .column }
+                      }
+                    }]
+                  })
+                ]
+              }]
+            }' phpcs-results.json > phpcs-results.sarif
+
+      - name: Upload PHPCS SARIF
+        if: always() && hashFiles('phpcs-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: phpcs-results.sarif
+          category: phpcs
+
+      - name: Store SARIF reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sarif-reports
+          path: |
+            psalm-results.sarif
+            phpcs-results.sarif
+          if-no-files-found: warn
+
+      - name: Package application
+        run: |
+          mkdir -p build/app
+          rsync -a ./ build/app/ \
+            --exclude '.git/' --exclude '.github/' --exclude 'build/' --exclude 'vendor/' \
+            --exclude '.gitignore' --exclude 'psalm.xml' --exclude 'phpcs.xml' \
+            --exclude '*.sarif' --exclude 'phpcs-results.json' --exclude 'composer.lock'
+          composer install --working-dir=build/app --no-dev --optimize-autoloader --prefer-dist --no-progress --no-interaction
+          tar -czf "php-mysql-login-system-${GITHUB_SHA::7}.tar.gz" -C build/app .
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: php-mysql-login-system-package
+          path: php-mysql-login-system-*.tar.gz
+          if-no-files-found: error

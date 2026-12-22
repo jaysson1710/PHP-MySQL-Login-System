@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<ruleset name="PHP-MySQL-Login-System">
+    <description>PSR-12 coding standard</description>
+    <file>.</file>
+    <exclude-pattern>vendor/*</exclude-pattern>
+    <arg name="extensions" value="php"/>
+    <rule ref="PSR12"/>
+</ruleset>

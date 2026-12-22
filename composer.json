@@ -1,0 +1,21 @@
+{
+    "name": "jaysson1710/php-mysql-login-system",
+    "description": "PHP MySQL login system",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.0",
+        "ext-mysqli": "*"
+    },
+    "require-dev": {
+        "vimeo/psalm": "^5.26",
+        "squizlabs/php_codesniffer": "^3.10"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "psalm": "psalm --no-cache",
+        "phpcs": "phpcs --standard=phpcs.xml"
+    }
+}
