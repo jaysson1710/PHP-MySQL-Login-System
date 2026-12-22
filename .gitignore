@@ -1,5 +1,4 @@
 /vendor/
-/composer.lock
 *.sarif
 phpcs-results.json
 /.phpunit.cache/
