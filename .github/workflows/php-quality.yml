@@ -116,3 +116,38 @@ jobs:
           name: php-mysql-login-system-package
           path: php-mysql-login-system-*.tar.gz
           if-no-files-found: error
+
+  approval:
+    name: Manual approval (VoBo)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Environment con "Required reviewers": el job queda en espera hasta que un revisor apruebe
+    environment: production-approval
+    steps:
+      - name: Approval granted
+        run: |
+          echo "VoBo de despliegue otorgado por: ${GITHUB_ACTOR}"
+          echo "Commit: ${GITHUB_SHA}"
+
+  deploy:
+    name: Deploy (simulation)
+    needs: approval
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: php-mysql-login-system-package
+
+      - name: Simulate deployment
+        run: |
+          PKG=$(ls php-mysql-login-system-*.tar.gz)
+          echo "Simulando despliegue de ${PKG}"
+          mkdir -p release
+          tar -xzf "${PKG}" -C release
+          echo "Archivos a desplegar:"
+          find release -maxdepth 2 -type f | sort | head -n 50
+          echo "[SIMULACION] Copia a servidor destino..."
+          echo "[SIMULACION] Despliegue completado para ${GITHUB_SHA::7}"
